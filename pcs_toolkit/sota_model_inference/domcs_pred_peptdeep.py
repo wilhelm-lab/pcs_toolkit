@@ -96,7 +96,7 @@ if __name__ == '__main__':
     # first intialization it automatically downloads all pretrained models
     model_manager = ModelManager()
 
-    # parse sequence to peptdeep notation, generate 3 columns from proforma column
+    # parse proforma sequence to peptdeep notation, generate 3 columns from proforma column
     # sequence column: remove all modifications from proforma
     # mods column: list of modifications present in proforma, but translated to alphabase format (use info from MOD_DF), modifications of the same sequence combined in 1 string, internally separated by ';'
     # mod_sites column: list of modification sites (1-based) present in proforma, modification sites of the same sequence combined in 1 string, internally separated by ';'
