@@ -118,12 +118,11 @@ if __name__ == '__main__':
 
     # prediction
     CSD_pred = CSD_model.predict(CSD_X, batch_size=2048)
-    unique_sequences[['1', '2', '3', '4']] = CSD_pred[:, :4]
+    unique_sequences[['pred_charge_1', 'pred_charge_2', 'pred_charge_3', 'pred_charge_4']] = CSD_pred[:, :4]
     print(f'Predictions for {unique_sequences.shape[0]} unique peptide sequences done')
 
-    # TODO create a list of charge state distribution instead of 4 columns
-    unique_sequences['predicted_csd_vector'] = unique_sequences[['1', '2', '3', '4']].apply(lambda x: x.tolist(), axis=1) 
-    # TODO check
+    # create a charge state distribution vector from the 4 columns
+    unique_sequences['prediction_gorshkov'] = unique_sequences[['pred_charge_1', 'pred_charge_2', 'pred_charge_3', 'pred_charge_4']].apply(lambda x: x.tolist(), axis=1)
 
     # merge predictions back to original table
     predicted_charges = df.merge(
