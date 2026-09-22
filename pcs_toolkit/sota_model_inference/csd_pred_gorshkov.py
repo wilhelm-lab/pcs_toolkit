@@ -105,8 +105,10 @@ if __name__ == '__main__':
 
     # using only unique sequences for prediction
     unique_sequences = pd.DataFrame(df_allowed_mods_no_long.drop_duplicates('proforma')['proforma'])
-    CSD_X = reshapeOneHot(unique_sequences['proforma'].apply(lambda s: one_hot_encode_peptide(s)[1]).values)
     print(f'{unique_sequences.shape[0]} unique peptide sequence detected')
+
+    # parse the sequences to one-hot encoding for the CSD model
+    CSD_X = reshapeOneHot(unique_sequences['proforma'].apply(lambda s: one_hot_encode_peptide(s)[1]).values)
 
     # load pretrained model
     CSD_model = models.load_model(
@@ -119,10 +121,16 @@ if __name__ == '__main__':
     unique_sequences[['1', '2', '3', '4']] = CSD_pred[:, :4]
     print(f'Predictions for {unique_sequences.shape[0]} unique peptide sequences done')
 
-    # TODO postprocessing
+    # TODO create a list of charge state distribution instead of 4 columns
+    unique_sequences['predicted_csd_vector'] = unique_sequences[['1', '2', '3', '4']].apply(lambda x: x.tolist(), axis=1) 
+    # TODO check
 
+    # merge predictions back to original table
+    predicted_charges = df.merge(
+        unique_sequences,
+        on='proforma',
+        how='left'
+    )
+    print(df.shape, predicted_charges.shape)
 
-
-    # save predictions, #TODO adjust depending on postprocessing
-    out_file = outdir.joinpath('predictions_unique_sequences.parquet')
-    unique_sequences.to_parquet(out_file, index=False)
+    predicted_charges.to_parquet(outdir / 'predicted_charges.parquet', index=False)
