@@ -24,7 +24,7 @@ import argparse
 from alphabase.constants.modification import MOD_DF
 
 
-def extract_sequence(proforma):
+def extract_unmod_sequence(proforma):
     # Remove everything between [] including the brackets
     sequence = re.sub(r'\[.*?\]', '', proforma)
     # Remove leading/trailing -
@@ -35,10 +35,7 @@ def extract_sequence(proforma):
 def translate_mods(proforma):
     mods = []
     mod_sites = []
-    
-    # First, extract the sequence without modifications
-    sequence = extract_sequence(proforma)
-    
+        
     # Handle N-terminal modifications first (special cases)
     if proforma.startswith('[UNIMOD:1]-'):
         mods.append('Acetyl@Any_N-term')
@@ -72,7 +69,7 @@ def translate_mods(proforma):
         
         # Calculate modification site (1-based)
         # Count amino acids up to this point (excluding modifications)
-        clean_seq = extract_sequence(proforma[:proforma_start])
+        clean_seq = extract_unmod_sequence(proforma[:proforma_start])
         mod_sites.append(str(len(clean_seq) + 1))
     
     return (';'.join(mods) if mods else '', 
@@ -101,7 +98,7 @@ if __name__ == '__main__':
     # mods column: list of modifications present in proforma, but translated to alphabase format (use info from MOD_DF), modifications of the same sequence combined in 1 string, internally separated by ';'
     # mod_sites column: list of modification sites (1-based) present in proforma, modification sites of the same sequence combined in 1 string, internally separated by ';'
 
-    df['sequence'] = df['proforma'].apply(extract_sequence)
+    df['sequence'] = df['proforma'].apply(extract_unmod_sequence)
     df[['mods', 'mod_sites']] = df['proforma'].apply(lambda x: pd.Series(translate_mods(x)))
 
     # predict per sequence & mod (unique)
