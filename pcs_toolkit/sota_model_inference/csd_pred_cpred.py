@@ -1,8 +1,10 @@
 """Inference using the pretrained CSD Model of Gorshkov et al. 2024
 
-The pretrained model is available as h5 file in the CPred repository: https://github.com/VilenneFrederique/CPred/blob/master/CPred/Data/Models/CPred_model_v1.h5; cloned locally
+The pretrained model is available as h5 file in the CPred repository: 
+https://github.com/VilenneFrederique/CPred/blob/master/CPred/Data/Models/CPred_model_v1.h5; cloned locally
 
-The code here is based on the model usage in CPred: https://github.com/VilenneFrederique/CPred/blob/master/CPred/CPred_main.py
+The code here is based on the model usage in CPred: 
+https://github.com/VilenneFrederique/CPred/blob/master/CPred/CPred_main.py
 use env: `cpred_py39_mini_AyS`
 
 Author: Ayla Schröder
@@ -117,7 +119,8 @@ if __name__ == "__main__":
 
     df = pd.read_parquet(args.input)
     print(
-        f"Input file: {args.input} with {df.shape[0]} entries loaded, {df['proforma'].nunique()} unique peptide sequences"
+        f"""Input file: {args.input} with {df.shape[0]} entries loaded, 
+        {df['proforma'].nunique()} unique peptide sequences"""
     )
     outdir = Path(args.outdir)
     outdir.mkdir(exist_ok=True, parents=True)
