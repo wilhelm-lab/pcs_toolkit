@@ -1,6 +1,6 @@
 """Inference using the pretrained dom. CS Model in AlphaPeptDeep
 
-The pretrained model is available in this branch of AlphaPeptDeep: 
+The pretrained model is available in this branch of AlphaPeptDeep:
 git+https://github.com/MannLabs/alphapeptdeep.git@0d1c7fc5d8445a17fe4aa0163def16ee82f3ff2e
 
 Code here builds upon a Jupyter notebook shared by Mohamed Sameh & Georg Wallmann 04.11.2025
@@ -87,8 +87,8 @@ if __name__ == "__main__":
 
     df = pd.read_parquet(args.input)
     print(
-        f"""Input file: {args.input} with {df.shape[0]} entries loaded, 
-        {df['proforma'].nunique()} unique peptide sequences"""
+        f"""Input file: {args.input} with {df.shape[0]} entries loaded,
+        {df["proforma"].nunique()} unique peptide sequences"""
     )
     outdir = Path(args.outdir)
     outdir.mkdir(exist_ok=True, parents=True)
@@ -100,7 +100,7 @@ if __name__ == "__main__":
     # sequence column: remove all modifications from proforma
     # mods column: list of modifications present in proforma, but translated to alphabase format (use info from MOD_DF),
     #   modifications of the same sequence combined in 1 string, internally separated by ';'
-    # mod_sites column: list of modification sites (1-based) present in proforma, modification sites of the same 
+    # mod_sites column: list of modification sites (1-based) present in proforma, modification sites of the same
     #   sequence combined in 1 string, internally separated by ';'
 
     df["sequence"] = df["proforma"].apply(extract_unmod_sequence)
