@@ -139,7 +139,7 @@ if __name__ == "__main__":
     print(f"Predictions for {unique_sequences.shape[0]} unique peptide sequences done")
 
     # create a charge state distribution vector from the 4 columns
-    unique_sequences["prediction_gorshkov"] = unique_sequences[
+    unique_sequences["csd_prediction"] = unique_sequences[
         ["pred_charge_1", "pred_charge_2", "pred_charge_3", "pred_charge_4"]
     ].apply(lambda x: x.tolist(), axis=1)
 

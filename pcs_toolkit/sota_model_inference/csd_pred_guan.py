@@ -156,10 +156,10 @@ if __name__ == "__main__":
 
     predictions = model.predict(oh_peptides)
 
-    df_filtered["prediction_guan"] = list(predictions)
+    df_filtered["csd_prediction"] = list(predictions)
 
     # merge predictions back to original table
-    predicted_charges = df.merge(df_filtered[["prediction_guan", "proforma"]], on="proforma", how="left")
+    predicted_charges = df.merge(df_filtered[["csd_prediction", "proforma"]], on="proforma", how="left")
     print(df.shape, predicted_charges.shape)
 
     predicted_charges.to_parquet(outdir / "predicted_charges.parquet", index=False)

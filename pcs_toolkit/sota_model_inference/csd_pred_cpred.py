@@ -146,7 +146,7 @@ if __name__ == "__main__":
     print(f"Predictions done: {predictions.shape[0]}")
 
     # create a charge state distribution vector from the 7 columns
-    predictions["prediction_cpred"] = predictions[
+    predictions["csd_prediction"] = predictions[
         [
             "Probability_CS+1",
             "Probability_CS+2",
