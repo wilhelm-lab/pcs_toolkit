@@ -14,7 +14,7 @@ import pandas as pd
 
 def encode_metadata(
     df: pd.DataFrame, categorical_metadata_cols: Iterable = None, scalar_metadata_cols: Iterable = None
-):
+) -> pd.DataFrame:
     """Encode categorical and scalar metadata columns for model training & inference.
 
     For each categorical column `col`, adds:
