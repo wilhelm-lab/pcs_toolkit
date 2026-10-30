@@ -9,6 +9,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import seaborn as sns
 from matplotlib.axes import Axes  # for type hint
+from matplotlib.patches import Rectangle
+from matplotlib.transforms import blended_transform_factory
 
 
 def swarmplot_per_model(
@@ -23,6 +25,11 @@ def swarmplot_per_model(
     highlight_label: str = "train & val",
     order: Iterable | None = None,
     figsize: tuple[float, float] = (7, 4),
+    hue_order: Iterable | None = None,
+    palette: dict | None = None,
+    box_x: str | None = None,
+    box_half_width: float = 0.45,
+    x_groups: dict[str, list[str]] | None = None,
 ):
     """Swarmplot of a (global) metric per model / calibration mode (x), colored by inference dataset (hue).
 
@@ -41,6 +48,17 @@ def swarmplot_per_model(
         highlight_label (str, optional): legend label of the highlighted points. Defaults to "train & val".
         order (Iterable, optional): order of the x categories, passed to seaborn.swarmplot. Defaults to None.
         figsize (tuple[float, float], optional): figure size. Defaults to (7, 4).
+        hue_order (Iterable, optional): order of the hue categories (legend order), passed to seaborn.swarmplot.
+            Defaults to None.
+        palette (dict, optional): {hue category: color}, e.g. to use the same colors for the same inference
+            datasets across several plots. Defaults to None.
+        box_x (str, optional): x category to frame w/ a box (from its tick label up to the top of the plot),
+            e.g. the selected model. Defaults to None.
+        box_half_width (float, optional): half width of the box in data units (1 = distance of 2 categories), e.g.
+            larger for wide swarms. Defaults to 0.45.
+        x_groups (dict[str, list[str]], optional): {group label: x categories} to mark w/ a bracket below the tick
+            labels, e.g. the calibration modes of 1 model, instead of repeating the model name in every tick label.
+            Defaults to None.
 
     Author: Ayla Schröder
     """
@@ -52,6 +70,8 @@ def swarmplot_per_model(
         y=y,
         hue=hue,
         order=order,
+        hue_order=hue_order,
+        palette=palette,
     )
     if highlight_column is not None:
         plt.scatter(
@@ -66,6 +86,96 @@ def swarmplot_per_model(
     plt.xlabel(xlabel)
     plt.ylabel(ylabel)
     plt.legend(loc="center left", bbox_to_anchor=(1, 0.5), title=legend_title)
+
+    if box_x is not None:
+        _box_x_category(plt.gca(), box_x, half_width=box_half_width)
+    if x_groups is not None:
+        _x_group_brackets(plt.gca(), x_groups)
+
+
+def _box_x_category(ax: Axes, category: str, half_width: float = 0.45):
+    """Frame 1 x category of a categorical plot w/ a box from its (rotated) tick label up to the top of the axes.
+
+    Args:
+        ax (Axes): axis of the categorical plot
+        category (str): tick label of the x category to frame
+        half_width (float, optional): half width of the box in data units (1 = distance of 2 categories).
+            Defaults to 0.45.
+
+    Author: Ayla Schröder
+    """
+    tick_labels = ax.get_xticklabels()
+    tick_texts = [t.get_text() for t in tick_labels]
+    if category not in tick_texts:
+        raise ValueError(f"box_x '{category}' is not an x category: {tick_texts}")
+    idx = tick_texts.index(category)
+
+    # tick label extent is only known after drawing
+    ax.figure.canvas.draw()
+    label_bbox = tick_labels[idx].get_window_extent().transformed(ax.transAxes.inverted())
+
+    bottom, top = label_bbox.y0 - 0.02, 1.01  # axes coordinates
+    ax.add_patch(
+        Rectangle(
+            (ax.get_xticks()[idx] - half_width, bottom),
+            2 * half_width,
+            top - bottom,
+            transform=blended_transform_factory(ax.transData, ax.transAxes),
+            fill=False,
+            edgecolor="#313131",
+            linewidth=1.2,
+            clip_on=False,
+            zorder=5,
+        )
+    )
+
+
+def _x_group_brackets(ax: Axes, groups: dict[str, list[str]], half_width: float = 0.4):
+    """Mark groups of x categories of a categorical plot w/ a labeled bracket below the (rotated) tick labels & move
+    the x-axis label below the brackets.
+
+    Args:
+        ax (Axes): axis of the categorical plot
+        groups (dict[str, list[str]]): {group label: tick labels of the x categories in the group}
+        half_width (float, optional): overhang of the bracket beyond the outer categories in data units
+            (1 = distance of 2 categories). Defaults to 0.4.
+
+    Author: Ayla Schröder
+    """
+    tick_texts = [t.get_text() for t in ax.get_xticklabels()]
+    ticks = ax.get_xticks()
+
+    # tick label extent is only known after drawing
+    ax.figure.canvas.draw()
+    labels_y0 = min(t.get_window_extent().transformed(ax.transAxes.inverted()).y0 for t in ax.get_xticklabels())
+
+    bracket_y, tip = labels_y0 - 0.03, 0.025  # axes coordinates
+    # the bracket lines would trigger autoscaling w/ margins --> keep the categorical x limits
+    xlim = ax.get_xlim()
+    transform = blended_transform_factory(ax.transData, ax.transAxes)
+    group_texts = []
+    for label, categories in groups.items():
+        missing = set(categories) - set(tick_texts)
+        if missing:
+            raise ValueError(f"x_groups '{label}': {missing} are no x categories: {tick_texts}")
+        positions = [ticks[tick_texts.index(c)] for c in categories]
+        x0, x1 = min(positions) - half_width, max(positions) + half_width
+        ax.plot(
+            [x0, x0, x1, x1],
+            [bracket_y + tip, bracket_y, bracket_y, bracket_y + tip],
+            color="black",
+            linewidth=0.8,
+            transform=transform,
+            clip_on=False,
+        )
+        group_texts.append(ax.text((x0 + x1) / 2, bracket_y - 0.015, label, ha="center", va="top", transform=transform))
+
+    ax.set_xlim(xlim)
+
+    ax.figure.canvas.draw()
+    texts_y0 = min(t.get_window_extent().transformed(ax.transAxes.inverted()).y0 for t in group_texts)
+    ax.xaxis.set_label_coords(0.5, texts_y0 - 0.03)
+    ax.xaxis.label.set_va("top")
 
 
 def split_violinplot(

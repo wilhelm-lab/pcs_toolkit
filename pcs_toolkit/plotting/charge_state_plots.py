@@ -67,7 +67,7 @@ def kde_per_group(dfs: dict[str, pd.DataFrame], column: str, bw_adjust: float = 
             df,
             x=column,
             bw_adjust=bw_adjust,
-            label=f"{name} (n={df.shape[0]})",
+            label=f"{name} (n={df.shape[0]:,})",
             cut=cut,
         )
     plt.legend()

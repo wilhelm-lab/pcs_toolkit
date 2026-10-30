@@ -88,6 +88,9 @@ def correlogram(
     correlate_only_not_shared_points: bool = False,
     nan_fill_value: float = 0,
     clustermap_kwargs: dict | None = None,
+    cbar_in_corner: bool = False,
+    cbar_label: str | None = None,
+    nan_legend_label: str | None = None,
 ):
     """
     Compute pairwise sample correlation matrix and plot as clustermap.
@@ -133,6 +136,15 @@ def correlogram(
         E.g. 1 treats missing pairs as maximally distant for metric_to_use="mae" / "me".
     clustermap_kwargs: dict, optional (default: None)
         Further kwargs passed on to seaborn.clustermap()
+    cbar_in_corner : bool, optional (default: False)
+        Only for upper_triangle_only=True: place a slim colorbar into the free corner between the column labels
+        (top) & the row labels (right). Position & size are derived from the drawn tick labels, thus adapt to the
+        correlogram size. Overrides clustermap_kwargs["cbar_pos"].
+    cbar_label : str, optional (default: None)
+        Label along the long side of the colorbar. If None, the colorbar gets the title "Pearson r" (as before).
+    nan_legend_label : str, optional (default: None)
+        If given & the matrix contains masked (NaN) cells, adds a grey legend square w/ this label (e.g. "no shared
+        peptides") below the colorbar. Only together w/ cbar_in_corner=True.
 
     Returns
     -------
@@ -147,6 +159,10 @@ def correlogram(
     """
     if clustermap_kwargs is None:
         clustermap_kwargs = {}
+    if cbar_in_corner and not upper_triangle_only:
+        raise ValueError("cbar_in_corner=True requires upper_triangle_only=True")
+    if nan_legend_label is not None and not cbar_in_corner:
+        raise ValueError("nan_legend_label requires cbar_in_corner=True")
 
     if metric_to_use == "pcc":
         # compute correlations; make sure no floating point accuracy problems survive by clipping the matrix,
@@ -308,9 +324,59 @@ def correlogram(
     if y_label is not None:
         cg.ax_heatmap.set_ylabel(y_label)
 
-    cg.cax.set_title("Pearson r\n")  # type: ignore
+    if cbar_label is None:
+        cg.cax.set_title("Pearson r\n")  # type: ignore
+    else:
+        cg.ax_heatmap.collections[0].colorbar.set_label(cbar_label, rotation=90)  # type: ignore
+
+    if cbar_in_corner:
+        _place_cbar_in_corner(cg, nan_legend_label if "mask" in clustermap_kwargs.keys() else None)
 
     return corrmat, cg
+
+
+def _place_cbar_in_corner(
+    cg: sns.matrix.ClusterGrid,
+    nan_legend_label: str | None = None,
+    cbar_width_inch: float = 0.15,
+    pad_inch: float = 0.1,
+):
+    """Move the colorbar of an upper-triangle correlogram into the free corner right of the column labels & above the
+    row labels, optionally w/ a grey square + nan_legend_label below it (legend for the masked cells).
+
+    The corner is measured from the drawn tick labels, sizes are in inches -> works for any correlogram size.
+    """
+    fig = cg.figure
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()  # type: ignore
+    to_fig = fig.transFigure.inverted()
+    fig_w, fig_h = fig.get_size_inches()
+
+    hm = cg.ax_heatmap.get_position()
+    col_label_top = max(
+        to_fig.transform(lab.get_window_extent(renderer))[1, 1]
+        for lab in cg.ax_heatmap.get_xticklabels()
+        if lab.get_text()
+    )
+    row_label_left = min(
+        to_fig.transform(lab.get_window_extent(renderer))[0, 0]
+        for lab in cg.ax_heatmap.get_yticklabels()
+        if lab.get_text()
+    )
+
+    pad_x, pad_y = pad_inch / fig_w, pad_inch / fig_h
+    width = cbar_width_inch / fig_w
+    bottom = hm.y1 + pad_y
+    if nan_legend_label is not None:
+        # square of the colorbar's width, below the colorbar
+        nan_ax = fig.add_axes((row_label_left + pad_x, bottom, width, cbar_width_inch / fig_h))
+        nan_ax.set_facecolor(TUM_GREYS[1])
+        nan_ax.set_xticks([])
+        nan_ax.set_yticks([])
+        nan_ax.text(1.5, 0.5, nan_legend_label, transform=nan_ax.transAxes, va="center", ha="left")
+        bottom += (cbar_width_inch + 2 * pad_inch) / fig_h
+
+    cg.cax.set_position((row_label_left + pad_x, bottom, width, col_label_top - pad_y - bottom))  # type: ignore
 
 
 def pca_plot_pairwise_til_variance(
@@ -319,6 +385,7 @@ def pca_plot_pairwise_til_variance(
     color_column: str,
     variance_threshold: float = 0.90,
     alpha: float = 1,
+    color_label: str | None = None,
 ):
     """PCA of `data` & scatter plots of all pairs of PCs needed to explain `variance_threshold` of the variance.
 
@@ -332,6 +399,7 @@ def pca_plot_pairwise_til_variance(
         data (np.ndarray): shape (n_samples, n_features), e.g. embedding weights, 1 row per category
         color_table (pd.DataFrame): 1 row per row in data (same order), containing color_column
         color_column (str): column of color_table used to color the points
+        color_label (str, optional): colorbar label. Defaults to None: color_column.
         variance_threshold (float, optional): cumulative explained variance up to which PCs are used. Defaults to 0.90.
         alpha (float, optional): scatter point transparency. Defaults to 1.
 
@@ -401,7 +469,7 @@ def pca_plot_pairwise_til_variance(
         fig.delaxes(axes[k])
 
     plt.suptitle(
-        f"All PC Pairs Up to {variance_threshold * 100:.1f}% Variance ({num_components} PCs)",
+        f"All PC pairs up to {variance_threshold * 100:.1f}% variance ({num_components} PCs)",
         fontsize=16,
         y=1.02,
     )
@@ -411,4 +479,4 @@ def pca_plot_pairwise_til_variance(
     fig.tight_layout(rect=(0, 0, 0.87, 1))
     cbar_ax = fig.add_axes((0.89, 0.15, 0.015, 0.7))  # [left, bottom, width, height]
     cbar = fig.colorbar(scatter_handle, cax=cbar_ax)  # type: ignore
-    cbar.set_label(color_column)
+    cbar.set_label(color_label if color_label is not None else color_column)
