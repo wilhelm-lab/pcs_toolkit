@@ -30,6 +30,7 @@ def swarmplot_per_model(
     box_x: str | None = None,
     box_half_width: float = 0.45,
     x_groups: dict[str, list[str]] | None = None,
+    size: float = 5,
 ):
     """Swarmplot of a (global) metric per model / calibration mode (x), colored by inference dataset (hue).
 
@@ -59,6 +60,8 @@ def swarmplot_per_model(
         x_groups (dict[str, list[str]], optional): {group label: x categories} to mark w/ a bracket below the tick
             labels, e.g. the calibration modes of 1 model, instead of repeating the model name in every tick label.
             Defaults to None.
+        size (float, optional): marker size of the swarm points, e.g. smaller for many points per x category.
+            Defaults to 5 (seaborn default).
 
     Author: Ayla Schröder
     """
@@ -72,6 +75,7 @@ def swarmplot_per_model(
         order=order,
         hue_order=hue_order,
         palette=palette,
+        size=size,
     )
     if highlight_column is not None:
         plt.scatter(
