@@ -31,6 +31,7 @@ def swarmplot_per_model(
     box_half_width: float = 0.45,
     x_groups: dict[str, list[str]] | None = None,
     size: float = 5,
+    tick_labels: dict[str, str] | None = None,
 ):
     """Swarmplot of a (global) metric per model / calibration mode (x), colored by inference dataset (hue).
 
@@ -62,6 +63,9 @@ def swarmplot_per_model(
             Defaults to None.
         size (float, optional): marker size of the swarm points, e.g. smaller for many points per x category.
             Defaults to 5 (seaborn default).
+        tick_labels (dict[str, str], optional): {x category: shown tick label}, e.g. shorter labels within the
+            x_groups brackets; the labels may repeat, box_x & x_groups still refer to the x categories.
+            Defaults to None.
 
     Author: Ayla Schröder
     """
@@ -91,13 +95,16 @@ def swarmplot_per_model(
     plt.ylabel(ylabel)
     plt.legend(loc="center left", bbox_to_anchor=(1, 0.5), title=legend_title)
 
+    categories = [t.get_text() for t in plt.gca().get_xticklabels()]
+    if tick_labels is not None:
+        plt.gca().set_xticks(plt.gca().get_xticks(), [tick_labels.get(c, c) for c in categories], rotation=90)
     if box_x is not None:
-        _box_x_category(plt.gca(), box_x, half_width=box_half_width)
+        _box_x_category(plt.gca(), box_x, half_width=box_half_width, categories=categories)
     if x_groups is not None:
-        _x_group_brackets(plt.gca(), x_groups)
+        _x_group_brackets(plt.gca(), x_groups, categories=categories)
 
 
-def _box_x_category(ax: Axes, category: str, half_width: float = 0.45):
+def _box_x_category(ax: Axes, category: str, half_width: float = 0.45, categories: list[str] | None = None):
     """Frame 1 x category of a categorical plot w/ a box from its (rotated) tick label up to the top of the axes.
 
     Args:
@@ -105,11 +112,13 @@ def _box_x_category(ax: Axes, category: str, half_width: float = 0.45):
         category (str): tick label of the x category to frame
         half_width (float, optional): half width of the box in data units (1 = distance of 2 categories).
             Defaults to 0.45.
+        categories (list[str], optional): the x categories in tick order, if the shown tick labels differ from them.
+            Defaults to None (the tick labels).
 
     Author: Ayla Schröder
     """
     tick_labels = ax.get_xticklabels()
-    tick_texts = [t.get_text() for t in tick_labels]
+    tick_texts = categories if categories is not None else [t.get_text() for t in tick_labels]
     if category not in tick_texts:
         raise ValueError(f"box_x '{category}' is not an x category: {tick_texts}")
     idx = tick_texts.index(category)
@@ -134,19 +143,23 @@ def _box_x_category(ax: Axes, category: str, half_width: float = 0.45):
     )
 
 
-def _x_group_brackets(ax: Axes, groups: dict[str, list[str]], half_width: float = 0.4):
+def _x_group_brackets(
+    ax: Axes, groups: dict[str, list[str]], half_width: float = 0.4, categories: list[str] | None = None
+):
     """Mark groups of x categories of a categorical plot w/ a labeled bracket below the (rotated) tick labels & move
     the x-axis label below the brackets.
 
     Args:
         ax (Axes): axis of the categorical plot
-        groups (dict[str, list[str]]): {group label: tick labels of the x categories in the group}
+        groups (dict[str, list[str]]): {group label: x categories in the group}
         half_width (float, optional): overhang of the bracket beyond the outer categories in data units
             (1 = distance of 2 categories). Defaults to 0.4.
+        categories (list[str], optional): the x categories in tick order, if the shown tick labels differ from them
+            (groups refer to the categories). Defaults to None (the tick labels).
 
     Author: Ayla Schröder
     """
-    tick_texts = [t.get_text() for t in ax.get_xticklabels()]
+    tick_texts = categories if categories is not None else [t.get_text() for t in ax.get_xticklabels()]
     ticks = ax.get_xticks()
 
     # tick label extent is only known after drawing
