@@ -104,6 +104,42 @@ def swarmplot_per_model(
         _x_group_brackets(plt.gca(), x_groups, categories=categories)
 
 
+def annotate_group_medians(
+    ax: Axes,
+    values: pd.Series,
+    groups: pd.Series,
+    order: Iterable,
+    y: float | None = None,
+    offset: float = 0,
+    fmt: str = "{:.3f}",
+    **text_kwargs,
+) -> list:
+    """Write the median of every group above its point cloud of a categorical plot (x position = position in order).
+
+    Args:
+        ax (Axes): axis of the categorical plot
+        values (pd.Series): the plotted values
+        groups (pd.Series): the x category of every value (same index)
+        order (Iterable): the x categories in plot order
+        y (float, optional): y position of all labels. Defaults to None: per group its max. value + offset.
+        offset (float, optional): added to the y position (data units). Defaults to 0.
+        fmt (str, optional): number format. Defaults to "{:.3f}".
+        **text_kwargs: passed to ax.text, e.g. fontsize, rotation. Default alignment: centered, bottom.
+
+    Returns:
+        list: the text artists (e.g. to place further labels on top of them)
+
+    Author: Ayla Schröder
+    """
+    text_kwargs = {"ha": "center", "va": "bottom", **text_kwargs}
+    by_group = values.groupby(groups)
+    medians, maxima = by_group.median(), by_group.max()
+    return [
+        ax.text(x_pos, (maxima[g] if y is None else y) + offset, fmt.format(medians[g]), **text_kwargs)
+        for x_pos, g in enumerate(order)
+    ]
+
+
 def _box_x_category(ax: Axes, category: str, half_width: float = 0.45, categories: list[str] | None = None):
     """Frame 1 x category of a categorical plot w/ a box from its (rotated) tick label up to the top of the axes.
 

@@ -3,7 +3,8 @@
 Model is provided by the authors as an h5 file via zenodo: https://zenodo.org/records/2652602#.XP67VlxKi70
 In contrast to the other sota model scripts, the model path must thus be provided as an argument to this script.
 
-one_hot_encode_peptide & get_single_ptm_code code is also downloaded from above zenodo & copied here.
+one_hot_encode_peptide & get_single_ptm_code follow the code downloaded from above zenodo (the encoding itself is
+shared w/ the Gorshkov model, sequence_encoding.py).
 
 use env: `ms1searchpy_gorshkov_csd_py310_mini_AyS`    # can use the one for Gorshkov model here, too
 
@@ -17,6 +18,19 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from tensorflow import keras
+
+try:
+    from pcs_toolkit.sota_model_inference.sequence_encoding import (
+        one_hot_encode_padded,
+        single_letter_ptm_code,
+        unmodified_sequence,
+    )
+except ModuleNotFoundError:  # run as a script in a sota env w/o pcs_toolkit installed (e.g. python 3.9)
+    from sequence_encoding import (
+        one_hot_encode_padded,
+        single_letter_ptm_code,
+        unmodified_sequence,
+    )  # type: ignore[no-redef]
 
 LEGAL_CHARGES = [i for i in range(1, 6)]
 
@@ -32,14 +46,6 @@ psi_to_single_ptm = {
     "[]-": "",  # empty N-term
     "-[]": "",  # empty C-term
 }
-
-
-def extract_unmod_sequence(proforma):
-    # Remove everything between [] including the brackets
-    sequence = re.sub(r"\[.*?\]", "", proforma)
-    # Remove leading/trailing -
-    sequence = sequence.strip("-")
-    return sequence
 
 
 def filter_for_guan(df: pd.DataFrame, sequence_column: str) -> pd.DataFrame:
@@ -61,7 +67,7 @@ def filter_for_guan(df: pd.DataFrame, sequence_column: str) -> pd.DataFrame:
     df = df.reset_index(drop=True)
 
     for index, seq in enumerate(df[sequence_column]):
-        only_seq = extract_unmod_sequence(seq)
+        only_seq = unmodified_sequence(seq)
         if len(only_seq) > 30:
             list_drop.append(index)
             continue
@@ -79,41 +85,19 @@ def filter_for_guan(df: pd.DataFrame, sequence_column: str) -> pd.DataFrame:
 
 
 def get_single_ptm_code(psi_sequence):
-    sequence = psi_sequence
-    for ptm in psi_to_single_ptm:
-        sequence = sequence.replace(ptm, psi_to_single_ptm[ptm])
-    return sequence
+    """single-letter code of a ProForma sequence (psi_to_single_ptm)"""
+    return single_letter_ptm_code(psi_sequence, psi_to_single_ptm)
 
 
 def one_hot_encode_peptide(psi_sequence, MAX_LENGTH=30):
+    """(single-letter peptide, one-hot encoding (MAX_LENGTH, vocabulary)); None for peptides longer than MAX_LENGTH"""
     peptide = get_single_ptm_code(psi_sequence)
     if len(peptide) > MAX_LENGTH:
         print("Peptide length is larger than maximal length of ", str(MAX_LENGTH))
         print(peptide)
         return None
-    else:
-        # AA_vocabulary = 'KRPTNAQVSGILCMJHFYWEDBXOUZÖÄÜ&%?0$'#B: acetyl; O: Carbamyl; J: oxidized Met; X:pyro_glu
-        AA_vocabulary = "KRPTNAQVSGILCMJHFYWEDBX"  # BASE
-        no_not_used_aas = 0
-
-        one_hot_peptide = np.zeros((len(peptide), len(AA_vocabulary) - no_not_used_aas))
-
-        for j in range(0, len(peptide)):
-            try:
-                aa = peptide[j]
-                one_hot_peptide[j, AA_vocabulary.index(aa)] = 1
-            except:  # noqa: E722
-                pass
-
-        no_front_paddings = int((MAX_LENGTH - len(peptide)) / 2)
-        peptide_front_paddings = np.zeros((no_front_paddings, one_hot_peptide.shape[1]))
-
-        no_back_paddings = MAX_LENGTH - len(peptide) - no_front_paddings
-        peptide_back_paddings = np.zeros((no_back_paddings, one_hot_peptide.shape[1]))
-
-        full_one_hot_peptide = np.vstack((peptide_front_paddings, one_hot_peptide, peptide_back_paddings))
-
-        return peptide, full_one_hot_peptide
+    # AA_vocabulary = 'KRPTNAQVSGILCMJHFYWEDBXOUZÖÄÜ&%?0$'#B: acetyl; O: Carbamyl; J: oxidized Met; X:pyro_glu
+    return peptide, one_hot_encode_padded(peptide, MAX_LENGTH, "KRPTNAQVSGILCMJHFYWEDBX")  # BASE
 
 
 if __name__ == "__main__":

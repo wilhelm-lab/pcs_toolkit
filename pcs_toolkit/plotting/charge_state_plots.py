@@ -71,3 +71,48 @@ def kde_per_group(dfs: dict[str, pd.DataFrame], column: str, bw_adjust: float = 
             cut=cut,
         )
     plt.legend()
+
+
+def observed_cs_combinations_barplot(
+    counts: pd.DataFrame,
+    is_skipped: pd.Series,
+    figsize: tuple[float, float],
+    title: str = "",
+    colors: list[str] | None = None,
+    legend_title: str = "CSD extraction",
+    skipped_note: str | None = None,
+):
+    """Grouped bars of the CSD counts per observed charge state combination, combinations w/ a skipped CS boxed.
+
+    Args:
+        counts (pd.DataFrame): 1 row per CS combination, 1 column per dataset (see count_observed_cs_combinations())
+        is_skipped (pd.Series): per row of counts, whether the combination skips a CS (see has_skipped_cs()), boxed
+        figsize (tuple[float, float]): figure size
+        title (str, optional): Defaults to "".
+        colors (list[str], optional): 1 color per column of counts. Defaults to None: TUM blue & grey.
+        legend_title (str, optional): Defaults to "CSD extraction".
+        skipped_note (str, optional): text shown below the legend, e.g. the number of peptides w/ skipped CS.
+            Defaults to None.
+
+    Returns:
+        Axes: the plot
+
+    Author: Ayla Schröder
+    """
+    ax = counts.plot(
+        kind="bar",
+        stacked=False,
+        figsize=figsize,
+        width=0.75,
+        color=colors if colors is not None else ["#0065BD", "#808080"],
+    )
+    ax.set_ylabel("Number of extracted CSDs")
+    ax.set_title(title, fontsize=10)
+    ax.set_xlim(-0.6, len(counts) - 0.4)
+    for label, boxed in zip(ax.get_xticklabels(), is_skipped):
+        if boxed:
+            label.set_bbox(dict(boxstyle="square,pad=0.2", facecolor="none", edgecolor="#313131", linewidth=0.8))
+    ax.legend(title=legend_title, loc="upper right", frameon=False)
+    if skipped_note is not None:
+        ax.text(0.99, 0.38, skipped_note, transform=ax.transAxes, ha="right", va="top", fontsize=8)
+    return ax

@@ -19,14 +19,19 @@ import numpy as np
 import pandas as pd
 from keras import models
 
+try:
+    from pcs_toolkit.sota_model_inference.sequence_encoding import one_hot_encode_padded, single_letter_ptm_code
+except ModuleNotFoundError:  # run as a script in a sota env w/o pcs_toolkit installed (e.g. python 3.9)
+    from sequence_encoding import one_hot_encode_padded, single_letter_ptm_code  # type: ignore[no-redef]
+
 # change compared to ms1searchpy: instead of translating from psi, translate from unimod notation
 psi_to_single_ptm = {
     "[UNIMOD:1]-": "B",  # acetylation
     "[UNIMOD:4]": "",  # carbamidomethyl
     "M[UNIMOD:35]": "J",  # oxidation
-    "S[UNIMOD:35]": "X",  # phosphorylation
-    "T[UNIMOD:35]": "O",  # phosphorylation
-    "Y[UNIMOD:35]": "U",  # phosphorylation
+    "S[UNIMOD:21]": "X",  # phosphorylation
+    "T[UNIMOD:21]": "O",  # phosphorylation
+    "Y[UNIMOD:21]": "U",  # phosphorylation
     "[]-": "",  # empty N-term
     "-[]": "",  # empty C-term
 }
@@ -34,9 +39,11 @@ psi_to_single_ptm = {
 model_path = files("ms1searchpy").joinpath("models").joinpath("CSD_model_LCMSMS.hdf5")
 
 
-# The following helpers are copied from ms1searchpy.main,
-# where they are nested inside a function and are therefore not importable
+# The following helpers follow ms1searchpy.main, where they are nested inside a function and are therefore not
+# importable; the encoding itself is shared w/ the Guan model (sequence_encoding.py)
 def reshapeOneHot(X):
+    """stack the per-peptide one-hot encodings (max length, vocabulary) into the model input (n, max length,
+    vocabulary)"""
     X = np.dstack(X)
     X = np.swapaxes(X, 1, 2)
     X = np.swapaxes(X, 0, 1)
@@ -44,38 +51,28 @@ def reshapeOneHot(X):
 
 
 def get_single_ptm_code(proforma_sequence):
-    sequence = proforma_sequence
-    for ptm in psi_to_single_ptm:
-        sequence = sequence.replace(ptm, psi_to_single_ptm[ptm])
-    return sequence
+    """single-letter code of a ProForma sequence (psi_to_single_ptm)"""
+    return single_letter_ptm_code(proforma_sequence, psi_to_single_ptm)
+
+
+def is_encodable(proforma_sequence):
+    """all modifications of the sequence have a single-letter code (psi_to_single_ptm), e.g. not N[UNIMOD:7] or an
+    internal K[UNIMOD:1] (their remaining "[UNIMOD:...]" text would otherwise be encoded as amino acids)"""
+    return "[" not in get_single_ptm_code(proforma_sequence)
 
 
 def one_hot_encode_peptide(proforma_sequence, MAX_LENGTH=40):
+    """[single-letter peptide, one-hot encoding (MAX_LENGTH, vocabulary)]; ["", None] for peptides longer than
+    MAX_LENGTH or w/ a modification w/o single-letter code"""
     peptide = get_single_ptm_code(proforma_sequence)
+    if "[" in peptide:
+        print("Peptide has a modification w/o single-letter code: ", proforma_sequence)
+        return ["", None]
     if len(peptide) > MAX_LENGTH:
         print("Peptide length is larger than maximal length of ", str(MAX_LENGTH))
         return ["", None]
-    else:
-        AA_vocabulary = "KRPTNAQVSGILCMJHFYWEDBXOU"  # B: acetyl; J: oxidized Met; O: PhosphoT; X: PhosphoS; U: PhosphoY
-
-        one_hot_peptide = np.zeros((len(peptide), len(AA_vocabulary)))
-
-        for j in range(0, len(peptide)):
-            try:
-                aa = peptide[j]
-                one_hot_peptide[j, AA_vocabulary.index(aa)] = 1
-            except:  # noqa: E722
-                print(f'WARN: "{aa}" is not in vocabulary; it will be skipped')
-
-        no_front_paddings = int((MAX_LENGTH - len(peptide)) / 2)
-        peptide_front_paddings = np.zeros((no_front_paddings, one_hot_peptide.shape[1]))
-
-        no_back_paddings = MAX_LENGTH - len(peptide) - no_front_paddings
-        peptide_back_paddings = np.zeros((no_back_paddings, one_hot_peptide.shape[1]))
-
-        full_one_hot_peptide = np.vstack((peptide_front_paddings, one_hot_peptide, peptide_back_paddings))
-
-        return peptide, full_one_hot_peptide
+    # B: acetyl; J: oxidized Met; O: PhosphoT; X: PhosphoS; U: PhosphoY
+    return peptide, one_hot_encode_padded(peptide, MAX_LENGTH, "KRPTNAQVSGILCMJHFYWEDBXOU", warn_unknown=True)
 
 
 if __name__ == "__main__":
@@ -99,17 +96,11 @@ if __name__ == "__main__":
     outdir = Path(args.outdir)
     outdir.mkdir(exist_ok=True, parents=True)
 
-    # remove all modifications except for carbamidomethylation, oxidation, phosphorylation & acetylation
-    unimod_pattern = r"\[UNIMOD:\d+\]"
-    unique_unimods = sorted(
-        set(df["proforma"].drop_duplicates().str.findall(unimod_pattern).explode().dropna()),
-        key=lambda s: int(s.split(":")[1].rstrip("]")),
-    )
-    allowed_unimods = ["[UNIMOD:1]", "[UNIMOD:4]", "[UNIMOD:35]"]
-
-    df_allowed_mods = df[
-        ~df["proforma"].str.findall(unimod_pattern).apply(lambda mods: any(mod not in allowed_unimods for mod in mods))
-    ]
+    # keep only peptides w/ modifications the model knows (psi_to_single_ptm: carbamidomethylation, M oxidation,
+    # S/T/Y phosphorylation & N-terminal acetylation)
+    encodable = df["proforma"].drop_duplicates()
+    encodable = set(encodable[encodable.map(is_encodable)])
+    df_allowed_mods = df[df["proforma"].isin(encodable)]
     print(
         f"""Filtered table with only allowed modifications: {df_allowed_mods.shape[0]},
         {df_allowed_mods["proforma"].nunique()} unique peptide sequences"""

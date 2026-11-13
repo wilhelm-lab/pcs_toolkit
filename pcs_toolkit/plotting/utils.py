@@ -26,23 +26,19 @@ MARKER_CATEGORIES = [
 
 
 def save_fig(path_prefix, extensions=(".png",), dpi=300, bbox_inches="tight", kws_savefig=None):
-    """
-    Utility function to save current matplotlib figure in different
-    file formats; will also necessary folder structure.
+    """Save the current matplotlib figure in 1 or several file formats, creating missing folders.
 
-    Parameters
-    ----------
-        bbox_inches : `str`, passed to `savefig`
+    Non-ASCII characters are dropped from the file names.
 
-        path_prefix : str / Path
-            File output prefix (will be extended by extensions)
-        extensions : iterable(str, )
-            List of image filetypes, defaults to pdf and png
-        dpi : int
-            dpi definition used for matplotlib export, defaults to 300
-        kws_savefig : dict, optional (default: None)
-            kwargs for forwarding to plt.savefig; defaults bbox_inches: "tight"
+    Args:
+        path_prefix (str | Path): output path w/o extension (the extensions are appended)
+        extensions (Iterable[str], optional): file extensions, e.g. (".pdf", ".svg"). Defaults to (".png",).
+        dpi (int, optional): resolution of raster formats. Defaults to 300.
+        bbox_inches (str, optional): passed to plt.savefig. Defaults to "tight".
+        kws_savefig (dict, optional): all kwargs for plt.savefig; replaces the defaults (bbox_inches, dpi, opaque
+            white background), i.e. dpi & bbox_inches are then ignored. Defaults to None.
 
+    Author: Ayla Schröder
     """
     if kws_savefig is None:
         kws_savefig = {
@@ -68,3 +64,26 @@ def save_fig(path_prefix, extensions=(".png",), dpi=300, bbox_inches="tight", kw
             fname=f"{path_prefix}{ext}".encode("ascii", "ignore").decode("ascii"),
             **kws_savefig,
         )
+
+
+def enlarge_legend_markers(legend, markersize: float = 6, scatter_size: float = 30):
+    """Bigger legend markers, e.g. when the plotted points are small (marker legend handles: markersize, scatter
+    handles: sizes).
+
+    Author: Ayla Schröder
+    """
+    for handle in legend.legend_handles:
+        if hasattr(handle, "set_markersize"):
+            handle.set_markersize(markersize)
+        elif hasattr(handle, "set_sizes"):
+            handle.set_sizes([scatter_size])
+
+
+def recolor_legend_markers(handles: list, color):
+    """Recolor marker legend handles (face & edge), e.g. the size legend of a scatterplot in a neutral color.
+
+    Author: Ayla Schröder
+    """
+    for handle in handles:
+        handle.set_markerfacecolor(color)
+        handle.set_markeredgecolor(color)

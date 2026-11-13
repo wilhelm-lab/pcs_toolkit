@@ -10,7 +10,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from matplotlib import cm
 from matplotlib.axes import Axes  # for type hint
 from matplotlib.colors import Colormap, ListedColormap  # for type hint
 from scipy.cluster.hierarchy import linkage
@@ -27,19 +26,18 @@ def density_2vars_plot(
     ax: Axes | None = None,
     marker_size=50,
 ):
-    """density scatter plot (improved version)
+    """Scatter plot colored by the point density (Gaussian KDE), densest points on top.
 
-    based on:
+    Based on:
     http://stackoverflow.com/questions/20105364/how-can-i-make-a-scatter-plot-colored-by-density-in-matplotlib
     by user http://stackoverflow.com/users/325565/joe-kington
 
     Args:
         x (Iterable): a list or np.array with values for x axis
         y (Iterable): a list or np.array with values for y axis
-        colormap (plt.cm, optional): pyplot colormap, used for color shading the density in scatterplot.
-            Defaults to plt.cm.viridis.
+        colormap (Colormap | str, optional): colormap for the density. Defaults to "viridis".
         ax (plt.Axes, optional): plot axis, to allow using this plot as a subplot of a larger figure. Defaults to None.
-        s (int, optional): scatter marker size. Defaults to 50.
+        marker_size (int, optional): scatter marker size. Defaults to 50.
 
     """
     x = np.array(x)
@@ -98,8 +96,7 @@ def correlogram(
     Note: does not handle anti-correlation, negative correlations will be set
     to 0.
 
-    This version vs correlogram(): compute linkage on 1 - correlations,
-    rather than computing another set of distances on the correlation matrix
+    The clustering linkage is computed on 1 - correlation (resp. on the distance matrix for "mae" / "me").
 
     Parameters
     ----------
@@ -141,7 +138,7 @@ def correlogram(
         (top) & the row labels (right). Position & size are derived from the drawn tick labels, thus adapt to the
         correlogram size. Overrides clustermap_kwargs["cbar_pos"].
     cbar_label : str, optional (default: None)
-        Label along the long side of the colorbar. If None, the colorbar gets the title "Pearson r" (as before).
+        Label along the long side of the colorbar. If None, the colorbar gets the title "Pearson r".
     nan_legend_label : str, optional (default: None)
         If given & the matrix contains masked (NaN) cells, adds a grey legend square w/ this label (e.g. "no shared
         peptides") below the colorbar. Only together w/ cbar_in_corner=True.
@@ -172,6 +169,7 @@ def correlogram(
             # correlation computation
 
             def _corr_ignoring_shared_points(df):
+                """Pearson r per column pair, only on the rows where the 2 columns differ (>= 4 rows, else NaN)"""
                 data = df.to_numpy(dtype=np.float64)
                 n_cols = data.shape[1]
                 corr_matrix = np.full((n_cols, n_cols), np.nan)
@@ -379,6 +377,67 @@ def _place_cbar_in_corner(
     cg.cax.set_position((row_label_left + pad_x, bottom, width, col_label_top - pad_y - bottom))  # type: ignore
 
 
+def _pca_colormap(color_table: pd.DataFrame, color_column: str) -> Colormap | str:
+    """Colormap of the PCA plots: categorical columns (name containing "_int_categ" or one of
+    number_of_unique_peptides, number_of_raw_files, total_peptides_across_raw_files, year) get a discrete gist_rainbow
+    colormap (1 color per value), all others viridis."""
+    if "_int_categ" in color_column or color_column in [
+        "number_of_unique_peptides",
+        "number_of_raw_files",
+        "total_peptides_across_raw_files",
+        "year",
+    ]:
+        colors = plt.get_cmap("gist_rainbow")(np.linspace(0, 1, color_table[color_column].nunique()))
+        return ListedColormap(colors)
+    return "viridis"
+
+
+def pca_plot_pc1_vs_pc2(
+    data: np.ndarray,
+    color_table: pd.DataFrame,
+    color_column: str,
+    alpha: float = 1,
+    color_label: str | None = None,
+):
+    """Single-panel version of pca_plot_pairwise_til_variance(): only PC1 vs PC2 (same PCA, coloring & labels).
+
+    Args:
+        data (np.ndarray): shape (n_samples, n_features), e.g. embedding weights, 1 row per category
+        color_table (pd.DataFrame): 1 row per row in data (same order), containing color_column
+        color_column (str): column of color_table used to color the points
+        alpha (float, optional): scatter point transparency. Defaults to 1.
+        color_label (str, optional): colorbar label. Defaults to None: color_column.
+
+    Returns:
+        tuple: figure & axis
+
+    Author: Ayla Schröder
+    """
+    # imported here, so the plotting package can be used in environments w/o scikit-learn
+    from sklearn.decomposition import PCA
+
+    pca = PCA()
+    emb_pca = pca.fit_transform(data)
+    var_1, var_2 = pca.explained_variance_ratio_[:2]
+
+    fig, ax = plt.subplots(figsize=(6, 4.5))
+    sc = ax.scatter(
+        emb_pca[:, 0],
+        emb_pca[:, 1],
+        c=color_table[color_column],
+        s=20,
+        cmap=_pca_colormap(color_table, color_column),
+        alpha=alpha,
+    )
+    ax.set_xlabel(f"PC1 ({var_1 * 100:.2f}%)")
+    ax.set_ylabel(f"PC2 ({var_2 * 100:.2f}%)")
+    ax.set_title(f"variance explained: {(var_1 + var_2) * 100:.2f}%")
+    cbar = fig.colorbar(sc, ax=ax)
+    cbar.set_label(color_label if color_label is not None else color_column)
+    fig.tight_layout()
+    return fig, ax
+
+
 def pca_plot_pairwise_til_variance(
     data: np.ndarray,
     color_table: pd.DataFrame,
@@ -435,18 +494,7 @@ def pca_plot_pairwise_til_variance(
     # Use a single scatter handle to later create shared colorbar
     scatter_handle = None
     c_values = color_table[color_column]
-    # depending on whether column is continuous or categorical, have different color maps
-    if "_int_categ" in color_column or color_column in [
-        "number_of_unique_peptides",
-        "number_of_raw_files",
-        "total_peptides_across_raw_files",
-        "year",
-    ]:
-        base_cmap = cm.get_cmap("gist_rainbow")
-        colors = base_cmap(np.linspace(0, 1, color_table[color_column].nunique()))
-        cmap = ListedColormap(colors)
-    else:
-        cmap = "viridis"
+    cmap = _pca_colormap(color_table, color_column)
 
     for idx, (i, j) in enumerate(pc_pairs):
         ax = axes[idx]

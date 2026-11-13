@@ -211,6 +211,7 @@ def venn_field_splitting(
 
     # Worker that handles a single venn field tuple
     def _process_one_field(item):
+        """split 1 venn field & write its rows per set & split as chunk files; returns the chunk metrics"""
         (field_id_tuple, seq_list, tuple_idx) = item
         local_metrics = []
         try:
@@ -347,6 +348,7 @@ def concat_chunks_on_disk(
 
     # Get list of completed parquet files and check for corruption in parallel
     def check_parquet(f):
+        """f, if it's a readable (finished) parquet file, else None"""
         try:
             # Try to read the parquet file to verify it's not corrupted
             pq.read_table(f, columns=["proforma"]).to_pandas()  # Only read one column to be efficient
@@ -390,6 +392,7 @@ def concat_chunks_on_disk(
     print(f"found {len(files_by_field_split)} so far unprocessed fieldids to process, each with up to 3 splits.")
 
     def _concat_one(fieldid, split_name, files):
+        """stream-concatenate the chunk files of 1 (fieldid, split) into its final parquet file"""
         files = [Path(p) for p in files]
         if not files:
             return fieldid, split_name, pd.DataFrame(), None

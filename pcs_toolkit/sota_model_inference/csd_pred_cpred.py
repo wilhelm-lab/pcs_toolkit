@@ -1,4 +1,4 @@
-"""Inference using the pretrained CSD Model of Gorshkov et al. 2024
+"""Inference using the pretrained CSD model of CPred (Vilenne et al.)
 
 The pretrained model is available as h5 file in the CPred repository:
 https://github.com/VilenneFrederique/CPred/blob/master/CPred/Data/Models/CPred_model_v1.h5; cloned locally
@@ -21,6 +21,11 @@ from typing import List
 import pandas as pd
 from CPred import CPred_NN, FeatureEngineering
 
+try:
+    from pcs_toolkit.sota_model_inference.sequence_encoding import unmodified_sequence
+except ModuleNotFoundError:  # run as a script in a sota env w/o pcs_toolkit installed (e.g. python 3.9)
+    from sequence_encoding import unmodified_sequence  # type: ignore[no-redef]
+
 # CPred's FeatureEngineering triggers these on internal DataFrame slicing;
 # harmless for our usage, but noisy on stdout. Suppress without touching the CPred repo.
 warnings.filterwarnings("ignore", category=pd.errors.SettingWithCopyWarning)
@@ -39,14 +44,6 @@ unimod_to_name_cpred = {
     "[UNIMOD:43]": "HexNAc",
     "[UNIMOD:121]": "GG",
 }
-
-
-def extract_unmod_sequence(proforma):
-    # Remove everything between [] including the brackets
-    sequence = re.sub(r"\[.*?\]", "", proforma)
-    # Remove leading/trailing -
-    sequence = sequence.strip("-")
-    return sequence
 
 
 def split_seq(sequence: str) -> List[str]:
@@ -68,6 +65,20 @@ def split_seq(sequence: str) -> List[str]:
 
 
 def parse_data(data: pd.DataFrame) -> pd.DataFrame:
+    """Translate the ProForma sequences of data into the CPred input format.
+
+    Args:
+        data (pd.DataFrame): w/ a "proforma" column
+
+    Returns:
+        pd.DataFrame: proforma, Peptide_sequence (unmodified) & Modifications ("<position>|<CPred name>", ";"-separated;
+            N-term: position 1)
+
+    Raises:
+        KeyError: for a modification w/o CPred name (unimod_to_name_cpred)
+
+    Author: Ayla Schröder
+    """
 
     mods = []
     for seq in data["proforma"]:
@@ -96,7 +107,7 @@ def parse_data(data: pd.DataFrame) -> pd.DataFrame:
 
     encoded_data = data[["proforma"]]
     # add column for unmodified sequence
-    encoded_data["Peptide_sequence"] = encoded_data["proforma"].apply(extract_unmod_sequence)
+    encoded_data["Peptide_sequence"] = encoded_data["proforma"].apply(unmodified_sequence)
     encoded_data["Modifications"] = mods
 
     return encoded_data

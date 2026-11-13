@@ -11,63 +11,15 @@ Author: Ayla Schröder
 """
 
 import argparse
-import re
 from pathlib import Path
 
 import pandas as pd
 from peptdeep.pretrained_models import ModelManager
 
-
-def extract_unmod_sequence(proforma):
-    # Remove everything between [] including the brackets
-    sequence = re.sub(r"\[.*?\]", "", proforma)
-    # Remove leading/trailing -
-    sequence = sequence.strip("-")
-    return sequence
-
-
-def translate_mods(proforma):
-    mods = []
-    mod_sites = []
-
-    # Handle N-terminal modifications first (special cases)
-    if proforma.startswith("[UNIMOD:1]-"):
-        mods.append("Acetyl@Any_N-term")
-        mod_sites.append("1")
-    elif proforma.startswith("[UNIMOD:27]-"):
-        mods.append("Glu->pyro-Glu@E^Any_N-term")
-        mod_sites.append("1")
-
-    # Handle residue-specific modifications
-    # Process modifications in order of appearance
-    for match in re.finditer(r"([A-Z])\[UNIMOD:(\d+)\]", proforma):
-        proforma_start = match.start()
-        aa, unimod_id = match.groups()
-        unimod_id = int(unimod_id)
-
-        # Map specific modifications based on amino acid and UNIMOD ID
-        if unimod_id == 4 and aa == "C":
-            mods.append("Carbamidomethyl@C")
-        elif unimod_id == 35 and aa == "M":
-            mods.append("Oxidation@M")
-        elif unimod_id == 7:
-            if aa == "N":
-                mods.append("Deamidated@N")
-            elif aa == "Q":
-                mods.append("Deamidated@Q")
-        elif unimod_id == 21:
-            if aa == "S":
-                mods.append("Phospho@S")
-            elif aa == "T":
-                mods.append("Phospho@T")
-
-        # Calculate modification site (1-based)
-        # Count amino acids up to this point (excluding modifications)
-        clean_seq = extract_unmod_sequence(proforma[:proforma_start])
-        mod_sites.append(str(len(clean_seq) + 1))
-
-    return (";".join(mods) if mods else "", ";".join(mod_sites) if mod_sites else "")
-
+try:
+    from pcs_toolkit.sota_model_inference.sequence_encoding import translate_mods_to_peptdeep, unmodified_sequence
+except ModuleNotFoundError:  # run as a script in a sota env w/o pcs_toolkit installed (e.g. python 3.9)
+    from sequence_encoding import translate_mods_to_peptdeep, unmodified_sequence  # type: ignore[no-redef]
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
@@ -103,8 +55,21 @@ if __name__ == "__main__":
     # mod_sites column: list of modification sites (1-based) present in proforma, modification sites of the same
     #   sequence combined in 1 string, internally separated by ';'
 
-    df["sequence"] = df["proforma"].apply(extract_unmod_sequence)
-    df[["mods", "mod_sites"]] = df["proforma"].apply(lambda x: pd.Series(translate_mods(x)))
+    # peptides w/ a modification AlphaPeptDeep has no translation for (see PEPTDEEP_RESIDUE_MODS) are left out
+    def _translate_or_none(proforma):
+        """translate_mods_to_peptdeep(), None for unknown modifications"""
+        try:
+            return translate_mods_to_peptdeep(proforma)
+        except ValueError:
+            return None
+
+    translated = df["proforma"].map(_translate_or_none)
+    if translated.isna().any():
+        print(f"{translated.isna().sum()} entries w/ modifications unknown to AlphaPeptDeep are left out")
+        df, translated = df[translated.notna()].copy(), translated[translated.notna()]
+    df["sequence"] = df["proforma"].apply(unmodified_sequence)
+    df["mods"] = [mods for mods, _ in translated]
+    df["mod_sites"] = [sites for _, sites in translated]
 
     # predict per sequence & mod (unique)
     pept_deep_input = df[["sequence", "mods", "mod_sites"]].drop_duplicates()
