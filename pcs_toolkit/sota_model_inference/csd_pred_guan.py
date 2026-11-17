@@ -32,8 +32,6 @@ except ModuleNotFoundError:  # run as a script in a sota env w/o pcs_toolkit ins
         unmodified_sequence,
     )  # type: ignore[no-redef]
 
-LEGAL_CHARGES = [i for i in range(1, 6)]
-
 
 psi_to_single_ptm = {
     "[UNIMOD:1]-": "B",  # Acetylation

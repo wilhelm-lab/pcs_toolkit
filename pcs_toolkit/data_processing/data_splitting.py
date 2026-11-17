@@ -307,7 +307,6 @@ def venn_field_splitting(
 def concat_chunks_on_disk(
     indir: Path,
     outdir: Path,
-    splits=("train", "val", "test"),
     max_workers: int = 4,
     remove_chunks: bool = True,
 ):
@@ -321,8 +320,6 @@ def concat_chunks_on_disk(
     Args:
         indir (Path): directory where chunk files live
         outdir (Path): directory where concatenated files should be saved, created if missing
-        splits (tuple, optional): split names to consider. Currently unused, the split names are fixed to
-            train, val & test. Defaults to ("train", "val", "test").
         max_workers (int, optional): number of threads to use for concatenation. Defaults to 4.
         remove_chunks (bool, optional): whether to remove the chunk files after concatenation. Defaults to True.
 
