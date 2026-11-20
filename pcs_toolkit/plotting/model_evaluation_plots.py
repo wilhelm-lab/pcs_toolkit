@@ -180,7 +180,11 @@ def _box_x_category(ax: Axes, category: str, half_width: float = 0.45, categorie
 
 
 def _x_group_brackets(
-    ax: Axes, groups: dict[str, list[str]], half_width: float = 0.4, categories: list[str] | None = None
+    ax: Axes,
+    groups: dict[str, list[str]],
+    half_width: float = 0.4,
+    categories: list[str] | None = None,
+    label_gap: float = 3,
 ):
     """Mark groups of x categories of a categorical plot w/ a labeled bracket below the (rotated) tick labels & move
     the x-axis label below the brackets.
@@ -192,6 +196,8 @@ def _x_group_brackets(
             (1 = distance of 2 categories). Defaults to 0.4.
         categories (list[str], optional): the x categories in tick order, if the shown tick labels differ from them
             (groups refer to the categories). Defaults to None (the tick labels).
+        label_gap (float, optional): gap between the group labels & the x-axis label in points (fixed, i.e.
+            independent of the axes height). Defaults to 3.
 
     Author: Ayla Schröder
     """
@@ -227,7 +233,7 @@ def _x_group_brackets(
 
     ax.figure.canvas.draw()
     texts_y0 = min(t.get_window_extent().transformed(ax.transAxes.inverted()).y0 for t in group_texts)
-    ax.xaxis.set_label_coords(0.5, texts_y0 - 0.03)
+    ax.xaxis.set_label_coords(0.5, texts_y0 - label_gap / 72 * ax.figure.dpi / ax.bbox.height)
     ax.xaxis.label.set_va("top")
 
 
