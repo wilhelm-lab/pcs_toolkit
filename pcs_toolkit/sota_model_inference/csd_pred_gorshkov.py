@@ -106,10 +106,12 @@ if __name__ == "__main__":
         {df_allowed_mods["proforma"].nunique()} unique peptide sequences"""
     )
 
-    # remove peptides > 40 aa
-    df_allowed_mods_no_long = df_allowed_mods[df_allowed_mods["peptide_length"] <= 40]
+    # remove peptides > 40 tokens (amino acids + the N-terminal acetylation token B, as in one_hot_encode_peptide())
+    df_allowed_mods_no_long = df_allowed_mods[
+        df_allowed_mods["proforma"].map(lambda s: len(get_single_ptm_code(s))) <= 40
+    ]
     print(
-        f"""Filtered table with peptides <= 40 aa: {df_allowed_mods_no_long.shape[0]},
+        f"""Filtered table with peptides <= 40 tokens: {df_allowed_mods_no_long.shape[0]},
         {df_allowed_mods_no_long["proforma"].nunique()} unique peptide sequences"""
     )
 
@@ -126,13 +128,13 @@ if __name__ == "__main__":
 
     # prediction
     CSD_pred = CSD_model.predict(CSD_X, batch_size=2048)
-    unique_sequences[["pred_charge_1", "pred_charge_2", "pred_charge_3", "pred_charge_4"]] = CSD_pred[:, :4]
-    print(f"Predictions for {unique_sequences.shape[0]} unique peptide sequences done")
+    # all 6 CSs of the softmax output, as they are (ms1searchpy itself only uses CS 1-4 & renormalizes these)
+    pred_cols = [f"pred_charge_{z}" for z in range(1, CSD_pred.shape[1] + 1)]
+    unique_sequences[pred_cols] = CSD_pred
+    print(f"Predictions ({len(pred_cols)} CSs) for {unique_sequences.shape[0]} unique peptide sequences done")
 
-    # create a charge state distribution vector from the 4 columns
-    unique_sequences["csd_prediction"] = unique_sequences[
-        ["pred_charge_1", "pred_charge_2", "pred_charge_3", "pred_charge_4"]
-    ].apply(lambda x: x.tolist(), axis=1)
+    # create a charge state distribution vector from the CS columns
+    unique_sequences["csd_prediction"] = unique_sequences[pred_cols].apply(lambda x: x.tolist(), axis=1)
 
     # merge predictions back to original table
     predicted_charges = df.merge(unique_sequences, on="proforma", how="left")

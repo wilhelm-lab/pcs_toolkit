@@ -12,7 +12,6 @@ Author: Ayla Schröder
 """
 
 import argparse
-import re
 from pathlib import Path
 
 import numpy as np
@@ -23,63 +22,53 @@ try:
     from pcs_toolkit.sota_model_inference.sequence_encoding import (
         one_hot_encode_padded,
         single_letter_ptm_code,
-        unmodified_sequence,
     )
 except ModuleNotFoundError:  # run as a script in a sota env w/o pcs_toolkit installed (e.g. python 3.9)
     from sequence_encoding import (
         one_hot_encode_padded,
         single_letter_ptm_code,
-        unmodified_sequence,
     )  # type: ignore[no-redef]
 
 
 psi_to_single_ptm = {
     "[UNIMOD:1]-": "B",  # Acetylation
-    "[UNIMOD:5]": "O",  # Carbamylation
+    "[UNIMOD:28]-Q": "X",  # (Gln->pyro-Glu), N-terminal ProForma notation
+    "Q[UNIMOD:28]": "X",  # (Gln->pyro-Glu)
+    "[UNIMOD:5]": "O",  # Carbamylation; O is not in the vocabulary of the published model -> not encodable
     "[UNIMOD:4]": "",  # carbamidomethyl
     "M[UNIMOD:35]": "J",  # oxidation
-    "Q[UNIMOD:28]": "X",  # (Gln->pyro-Glu)
     "N[UNIMOD:7]": "D",  # Deamidation
     "Q[UNIMOD:7]": "E",  # Deamidation
     "[]-": "",  # empty N-term
     "-[]": "",  # empty C-term
 }
 
+# vocabulary of the published model (input dim 23; the longer commented-out vocabulary of the original code isn't used)
+AA_VOCABULARY = "KRPTNAQVSGILCMJHFYWEDBX"  # B: acetyl; J: oxidized Met; X: pyro_glu
+MAX_LENGTH = 30
+
+
+def is_encodable(psi_sequence: str, max_length: int = MAX_LENGTH) -> bool:
+    """the sequence can be handled by the Guan model: every modification has a single-letter code in the model's
+    vocabulary (psi_to_single_ptm, AA_VOCABULARY) & the encoded peptide (incl. the N-terminal acetylation token B)
+    has <= max_length tokens"""
+    encoded = get_single_ptm_code(psi_sequence)
+    return "[" not in encoded and all(aa in AA_VOCABULARY for aa in encoded) and len(encoded) <= max_length
+
 
 def filter_for_guan(df: pd.DataFrame, sequence_column: str) -> pd.DataFrame:
     """
-    Filter df so that only data points are retained that have a sequence length of
-    <= 30 and no modifications other than N-terminal acetylation, oxidation, and
-    pyroglutamic acid.
+    Filter df so that only data points are retained that the Guan model can handle (is_encodable()): <= 30 tokens
+    and only modifications w/ a single-letter code in the model's vocabulary (N-terminal acetylation,
+    carbamidomethylation, M oxidation, Gln->pyro-Glu, N/Q deamidation).
 
     :param pd.DataFrame df: The pd.DataFrame that is filtered.
     :param str sequence_column: The column in df that contains the modified sequences.
 
-    :return: A pd.DataFrame that only contains data points with a length <= 30 amino acids,
-            no modifications other than N-terminal acetylation, oxidation, and
-            pyroglutamic acid.
+    :return: A pd.DataFrame that only contains the data points the Guan model can handle.
     """
-    list_drop = []
-    pattern = re.compile(r"\[UNIMOD:\d{1,4}\]")
-
     df = df.reset_index(drop=True)
-
-    for index, seq in enumerate(df[sequence_column]):
-        only_seq = unmodified_sequence(seq)
-        if len(only_seq) > 30:
-            list_drop.append(index)
-            continue
-        for match in re.finditer(pattern, seq):
-            if match.start() == 0:
-                if match.group() == "[UNIMOD:1]":
-                    continue
-                elif match.group() == "[UNIMOD:28]" and seq[12] == "Q":
-                    continue
-            elif match.group() == "[UNIMOD:35]" and seq[match.start() - 1] == "M":
-                continue
-            list_drop.append(index)
-
-    return df.drop(list_drop, axis="rows")
+    return df[df[sequence_column].map(is_encodable)]
 
 
 def get_single_ptm_code(psi_sequence):
@@ -87,15 +76,15 @@ def get_single_ptm_code(psi_sequence):
     return single_letter_ptm_code(psi_sequence, psi_to_single_ptm)
 
 
-def one_hot_encode_peptide(psi_sequence, MAX_LENGTH=30):
-    """(single-letter peptide, one-hot encoding (MAX_LENGTH, vocabulary)); None for peptides longer than MAX_LENGTH"""
+def one_hot_encode_peptide(psi_sequence, max_length=MAX_LENGTH):
+    """(single-letter peptide, one-hot encoding (max_length, vocabulary)); None for peptides longer than max_length"""
     peptide = get_single_ptm_code(psi_sequence)
-    if len(peptide) > MAX_LENGTH:
-        print("Peptide length is larger than maximal length of ", str(MAX_LENGTH))
+    if len(peptide) > max_length:
+        print("Peptide length is larger than maximal length of ", str(max_length))
         print(peptide)
         return None
     # AA_vocabulary = 'KRPTNAQVSGILCMJHFYWEDBXOUZÖÄÜ&%?0$'#B: acetyl; O: Carbamyl; J: oxidized Met; X:pyro_glu
-    return peptide, one_hot_encode_padded(peptide, MAX_LENGTH, "KRPTNAQVSGILCMJHFYWEDBX")  # BASE
+    return peptide, one_hot_encode_padded(peptide, max_length, AA_VOCABULARY)  # BASE
 
 
 if __name__ == "__main__":
@@ -129,7 +118,7 @@ if __name__ == "__main__":
     # filter for Guan model requirements
     df_filtered = filter_for_guan(df_unique, "proforma")
     print(
-        f"""Filtered table with only allowed modifications and length <= 30 aa: {df_filtered.shape[0]},
+        f"""Filtered table with only encodable modifications and <= 30 tokens: {df_filtered.shape[0]},
         {df_filtered["proforma"].nunique()} unique peptide sequences"""
     )
 
