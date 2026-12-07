@@ -43,7 +43,7 @@ psi_to_single_ptm = {
     "-[]": "",  # empty C-term
 }
 
-# vocabulary of the published model (input dim 23; the longer commented-out vocabulary of the original code isn't used)
+# vocabulary of the published model (input dim 23)
 AA_VOCABULARY = "KRPTNAQVSGILCMJHFYWEDBX"  # B: acetyl; J: oxidized Met; X: pyro_glu
 MAX_LENGTH = 30
 

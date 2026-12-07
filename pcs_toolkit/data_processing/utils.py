@@ -1,4 +1,4 @@
-"""utility functions for processing data
+"""utility functions for processing data: exploding list columns, overlapping intervals
 
 Author: Ayla Schröder
 """
@@ -61,3 +61,31 @@ def explode_df(df, lst_cols, fill_value=""):
             .loc[:, df.columns]
         )
     return out
+
+
+def overlapping_interval_counts(groups: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarray:
+    """Per interval: number of OTHER intervals of the same group whose [start, end] overlaps it, e.g. co-eluting
+    peptides (elution windows) of the same raw file.
+
+    Args:
+        groups (np.ndarray): group (int code >= 0) of every interval, e.g. raw file
+        start (np.ndarray): interval starts, e.g. min_rt_start
+        end (np.ndarray): interval ends, e.g. max_rt_end
+
+    Returns:
+        np.ndarray: int64 counts
+
+    Author: Ayla Schröder
+    """
+    counts = np.zeros(len(groups), dtype=np.int64)
+    order = np.argsort(groups, kind="stable")
+    bounds = np.searchsorted(groups[order], np.arange(groups.max() + 2))
+    for lo, hi in zip(bounds[:-1], bounds[1:]):
+        idx = order[lo:hi]
+        # intervals starting <= own end minus those ending < own start (these also start before it) = overlapping
+        # intervals; the own interval always overlaps itself
+        overlapping = np.searchsorted(np.sort(start[idx]), end[idx], side="right") - np.searchsorted(
+            np.sort(end[idx]), start[idx], side="left"
+        )
+        counts[idx] = overlapping - 1
+    return counts

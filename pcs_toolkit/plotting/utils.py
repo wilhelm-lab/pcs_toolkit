@@ -1,4 +1,4 @@
-"""Plotting helpers: saving figures & shared color / marker definitions
+"""Plotting helpers: saving figures, shared color / marker definitions, legend markers & densities for violins
 
 Author: Ayla Schröder
 """
@@ -6,6 +6,9 @@ Author: Ayla Schröder
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from scipy.stats import gaussian_kde
 
 # TUM corporate design colors based on https://portal.mytum.de/corporatedesign/index_print/vorlagen/index_farben
 TUM_BLUES = ["#0065BD", "#003359", "#005293"]
@@ -87,3 +90,39 @@ def recolor_legend_markers(handles: list, color):
     for handle in handles:
         handle.set_markerfacecolor(color)
         handle.set_markeredgecolor(color)
+
+
+def kde_on_data_range(
+    values: np.ndarray,
+    n_points: int = 200,
+    max_sample: int | None = None,
+    rng: np.random.Generator | None = None,
+) -> tuple[np.ndarray | float, np.ndarray | None]:
+    """Gaussian KDE of values on a grid over their range (no density beyond the data), e.g. for (half) violins.
+
+    Args:
+        values (np.ndarray): values w/o NaN
+        n_points (int, optional): grid points. Defaults to 200.
+        max_sample (int, optional): fit the KDE on a random subsample of at most this many values (speed). Defaults to
+            None: all values.
+        rng (np.random.Generator, optional): for the subsample. Defaults to None: np.random.default_rng().
+
+    Returns:
+        tuple[np.ndarray | float, np.ndarray | None]: (grid, density); for (nearly) constant values (KDE singular,
+            e.g. many exact zeros): (most frequent value, None), i.e. draw a spike
+
+    Author: Ayla Schröder
+    """
+    kde_values = values
+    if max_sample is not None and len(values) > max_sample:
+        kde_values = (rng or np.random.default_rng()).choice(values, max_sample, replace=False)
+    lo, hi = values.min(), values.max()
+    if hi - lo >= 1e-12:
+        grid = np.linspace(lo, hi, n_points)
+        # (nearly) constant subsample: the KDE is singular -> all values, else a spike
+        for sample in (kde_values, values):
+            try:
+                return grid, gaussian_kde(sample)(grid)
+            except np.linalg.LinAlgError:
+                continue
+    return pd.Series(values).round(6).mode().iloc[0], None

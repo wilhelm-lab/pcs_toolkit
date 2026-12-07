@@ -22,11 +22,12 @@ the ground-truth data to comparing models:
 
 | Subpackage | Content |
 | --- | --- |
+| `data_processing.additive_models` | additive models of the variation within groups (e.g. of the CSD of 1 peptide across raw files): fitted project / raw-file effects w/ the peptide effects eliminated & the explained share of the within-group variation |
 | `data_processing.charge_states` | statistics on charge state distribution (CSD) data, e.g. observed charge state combinations, skipped charge states, dominant charge state agreement |
 | `data_processing.metadata_encoding` | encoding of categorical & scalar metadata (experimental metadata, project ID (PID) & raw file ID (RID)) for model training & inference, incl. all-zero dummy controls |
 | `data_processing.data_splitting` | Venn-field-like train / validation / test splitting of peptides across projects |
-| `data_processing.utils` | dataframe helpers |
-| `plotting` | charge state plots (stacked bar plots, KDEs, CS combinations), general plots (density, correlogram, PCA) & model evaluation plots (swarm & split violin plots across models, calibration modes or datasets) |
+| `data_processing.utils` | dataframe helpers & overlapping intervals (e.g. co-eluting peptides) |
+| `plotting` | charge state plots (stacked bar plots, KDEs, CS combinations), general plots (density, correlogram, PCA) & model evaluation plots (swarm & split violin plots across models, calibration modes or datasets), KDE for (half) violins |
 | `sota_model_inference` | inference scripts for published, pretrained charge state models: [CPred](https://github.com/VilenneFrederique/CPred) (CSD), [Gorshkov et al. 2024](https://github.com/markmipt/ms1searchpy) (CSD), [Guan et al. 2019](https://zenodo.org/records/2652602) (CSD) & [AlphaPeptDeep](https://github.com/MannLabs/alphapeptdeep) (dominant CS) |
 
 Typical use cases:
@@ -99,7 +100,7 @@ Run a script with `--help` for the expected input format & all options.
 
 ```
 pcs_toolkit/
-├── data_processing/        # CSD statistics, metadata encoding, data splitting, helpers
+├── data_processing/        # CSD statistics, additive models, metadata encoding, data splitting, helpers
 ├── plotting/               # charge state, general & model evaluation plots; figure saving & colors
 ├── sota_model_inference/   # CPred, Gorshkov, Guan & AlphaPeptDeep inference + per-model requirements
 └── logging_utils.py        # file-name-safe timestamps
